@@ -78,13 +78,10 @@ const getAllUnresolvedIssues = async (req, res) => {
       });
     }
 
-    const filter = {
-      ...getVisibilityFilter(user),
-      status: {
-        $nin: ["resolved", "rejected"],
-      },
-    };
-    const issues = await Issue.find(filter).sort({ createdAt: -1 });
+    const issues = await Issue.find({
+      location: { $in: await visibleLocations(user) },
+      status: { $nin: ["resolved", "rejected"] },
+    }).sort({ createdAt: -1 });
     return res.json({
       success: true,
       issues,
@@ -108,13 +105,12 @@ const getLatest3UnresolvedIssues = async (req, res) => {
       });
     }
 
-    const filter = {
-      ...getVisibilityFilter(user),
-      status: {
-        $nin: ["resolved", "rejected"],
-      },
-    };
-    const issues = await Issue.find(filter).sort({ createdAt: -1 }).limit(3);
+    const issues = await Issue.find({
+      location: { $in: await visibleLocations(user) },
+      status: { $nin: ["resolved", "rejected"] },
+    })
+      .sort({ createdAt: -1 })
+      .limit(3);
     return res.json({
       success: true,
       issues,
@@ -148,8 +144,6 @@ const createIssue = async (req, res) => {
       description,
       locationId,
       media: files,
-      visibility: location.visibility,
-      target: location.target,
       status: "pending",
       createdBy: req.body.userId,
     });
@@ -174,8 +168,8 @@ const getIssue = async (req, res) => {
 
     const issue = await Issue.findOne({
       _id: issueId,
-      ...getVisibilityFilter(user),
-    }).select("-visibility -target -createdBy");
+      location: { $in: await visibleLocations(user) },
+    }).select("-createdBy");
     if (!issue) {
       return res.status(404).json({
         success: false,
@@ -223,7 +217,7 @@ const searchIssue = async (req, res) => {
       status: {
         $nin: ["resolved", "rejected"],
       },
-      ...getVisibilityFilter(user),
+      location: { $in: await visibleLocations(user) },
     });
     return res.json({
       success: true,
@@ -239,7 +233,8 @@ const searchIssue = async (req, res) => {
 
 const postComment = async (req, res) => {
   try {
-    const { comment, issueId } = req.body;
+    const { comment } = req.body;
+    const { issueId } = req.params;
     if (!comment || !comment.trim() || !issueId) {
       return res.json({
         success: false,
@@ -250,7 +245,7 @@ const postComment = async (req, res) => {
     // check if the issue exists and is visible to the user
     const issue = await Issue.findOne({
       _id: issueId,
-      ...getVisibilityFilter(req.user),
+      location: { $in: await visibleLocations(user) },
     });
     if (!issue) {
       return res.json({
@@ -293,7 +288,7 @@ const getComments = async (req, res) => {
     }
     const issue = await Issue.findOne({
       _id: issueId,
-      ...getVisibilityFilter(user),
+      location: { $in: await visibleLocations(user) },
     });
     if (!issue) {
       return res.json({
@@ -318,6 +313,165 @@ const getComments = async (req, res) => {
   }
 };
 
+const upVoteIssue = async (req, res) => {
+  try {
+    const { issueId } = req.params;
+    const userId = req.userId;
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.json({
+        success: false,
+        message: "User not found",
+      });
+    }
+    const issue = await Issue.findOne({
+      _id: issueId,
+      location: { $in: await visibleLocations(user) },
+    });
+    if (!issue) {
+      return res.json({
+        success: false,
+        message: `Issue not found or you don't have permission to upvote this issue`,
+      });
+    }
+    if (["resolved", "rejected"].includes(issue.status)) {
+      return res.json({
+        success: false,
+        message: "You cannot upvote a resolved or rejected issue",
+      });
+    }
+    const isVoteExists = await Vote.findOne({ issue: issueId, user: userId });
+    if (isVoteExists) {
+      return res.json({
+        success: false,
+        message: "You have already upvoted this issue",
+      });
+    }
+    const detail = {
+      issue: issueId,
+      user: userId,
+    };
+    await Vote.create(detail);
+    return res.json({
+      success: true,
+      message: "Successfully Upvoted!",
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "You have already upvoted this issue",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+const unVoteIssue = async (req, res) => {
+  try {
+    const { issueId } = req.params;
+    const userId = req.userId;
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.json({
+        success: false,
+        message: "User not found",
+      });
+    }
+    const issue = await Issue.findOne({
+      _id: issueId,
+      location: { $in: await visibleLocations(user) },
+    });
+    if (!issue) {
+      return res.json({
+        success: false,
+        message: `Issue not found or you don't have permission to unvote this issue`,
+      });
+    }
+
+    const result = await Vote.deleteOne({ issue: issueId, user: userId });
+    if (!result.deletedCount) {
+      return res.json({
+        success: false,
+        message: "You haven't upvoted this issue",
+      });
+    }
+    return res.json({
+      success: true,
+      message: "Successfully Unvoted!",
+    });
+  } catch (error) {
+    return res.json({
+      success: false,
+      message: `error while unvoting issue ${error}`,
+    });
+  }
+};
+
+const getVotesCount = async (req, res) => {
+  try {
+    const { issueId } = req.params;
+    const userId = req.userId;
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.json({
+        success: false,
+        message: "User not found",
+      });
+    }
+    const issue = await Issue.findOne({
+      _id: issueId,
+      location: { $in: await visibleLocations(user) },
+    });
+    if (!issue) {
+      return res.json({
+        success: false,
+        message: `Issue not found or you don't have permission to view this issue`,
+      });
+    }
+    const [voteCount, hasVoted] = await Promise.all([
+      Vote.countDocuments({ issue: issueId }),
+      Vote.exists({ issue: issueId, user: userId }),
+    ]);
+    return res.json({
+      success: true,
+      votesCount: voteCount,
+      hasVoted: !!hasVoted, // to convert into boolean
+    });
+  } catch (error) {
+    return res.json({
+      success: false,
+      message: `error while getting votes count ${error}`,
+    });
+  }
+};
+
+// const editIssue = async (req, res) => {
+//   try {
+//     const { issueId } = req.params;
+//     const issue = await Issue.findById(issueId);
+//     if (!issue) {
+//       return res.json({
+//         success: false,
+//         message: "Issue not found",
+//       });
+//     }
+//     const userId = req.userId;
+//     const user = await User.findById(userId);
+//     if(!user || !issue.createdBy.equals(user._id)) {
+//       return res.json({
+//         success: false,
+//         message: "User not found or you don't have permission to edit this issue",
+//       });
+//     }
+
+//   }
+// };
+
 export {
   google,
   getAllUnresolvedIssues,
@@ -327,4 +481,7 @@ export {
   searchIssue,
   postComment,
   getComments,
+  upVoteIssue,
+  unVoteIssue,
+  getVotesCount,
 };
