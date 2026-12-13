@@ -27,6 +27,10 @@ const issueSchema = new mongoose.Schema(
           type: String,
           required: true,
         },
+        publicId: {
+          type: String,
+          required: true,
+        },
       },
     ],
     category: {

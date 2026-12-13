@@ -6,7 +6,11 @@ const uploadToCloudinary = async (file) => {
       folder: "campus-flow/issues",
       resource_type: "auto",
     });
-    return result;
+    return {
+      type: result.resource_type === "video" ? "video" : "photo",
+      url: result.secure_url,
+      publicId: result.public_id,
+    };
   } catch (error) {
     console.log(`error while uploading to cloudinary ${error}`);
     throw error;
@@ -15,7 +19,9 @@ const uploadToCloudinary = async (file) => {
 
 export const uploadMultiFilesToCloud = async (files) => {
   try {
-    const result = await Promise.all((file) => uploadToCloudinary(file));
+    const result = await Promise.all(
+      files.map((file) => uploadToCloudinary(file)),
+    );
     return result;
   } catch (error) {
     console.log(`error while uploading multiple files to cloudinary ${error}`);

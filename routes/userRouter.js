@@ -11,6 +11,8 @@ import {
   postComment,
   getComments,
   getVotesCount,
+  editIssue,
+  deleteIssue,
 } from "../controller/studentController.js";
 import { upload } from "../middleware/upload.js";
 import { authStudent } from "../middleware/studentMiddleware.js";
@@ -52,5 +54,18 @@ userRouter.get(
   authStudent,
   validateIssueId,
   getVotesCount,
+);
+userRouter.put(
+  "/issue/edit/:issueId",
+  authStudent,
+  validateIssueId,
+  upload.array("media", 5),
+  editIssue,
+);
+userRouter.delete(
+  "/issue/delete/:issueId",
+  authStudent,
+  validateIssueId,
+  deleteIssue,
 );
 export default userRouter;

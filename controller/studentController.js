@@ -3,6 +3,8 @@ import { googleClient } from "../config/google.js";
 import jwt from "jsonwebtoken";
 import { Issue } from "../models/issuesModel.js";
 import { uploadMultiFilesToCloud } from "../utils/upload2Cloud.js";
+import { Vote } from "../models/votesModel.js";
+import { deleteCloudinaryMedia } from "../utils/deleteCloudinaryMedia.js";
 import { Location } from "../models/locationModel.js";
 import { getVisibilityFilter } from "../utils/filteration.js";
 import { Comment } from "../models/commentsModel.js";
@@ -450,27 +452,273 @@ const getVotesCount = async (req, res) => {
   }
 };
 
-// const editIssue = async (req, res) => {
-//   try {
-//     const { issueId } = req.params;
-//     const issue = await Issue.findById(issueId);
-//     if (!issue) {
-//       return res.json({
-//         success: false,
-//         message: "Issue not found",
-//       });
-//     }
-//     const userId = req.userId;
-//     const user = await User.findById(userId);
-//     if(!user || !issue.createdBy.equals(user._id)) {
-//       return res.json({
-//         success: false,
-//         message: "User not found or you don't have permission to edit this issue",
-//       });
-//     }
+const editIssue = async (req, res) => {
+  try {
+    const { issueId } = req.params;
 
-//   }
-// };
+    const issue = await Issue.findById(issueId);
+
+    if (!issue) {
+      return res.status(404).json({
+        success: false,
+        message: "Issue not found",
+      });
+    }
+
+    const userId = req.userId;
+    const user = await User.findById(userId);
+
+    if (!user || !issue.createdBy.equals(user._id)) {
+      return res.status(403).json({
+        success: false,
+        message: "You don't have permission to edit this issue",
+      });
+    }
+
+    if (["resolved", "rejected"].includes(issue.status)) {
+      return res.status(403).json({
+        success: false,
+        message: "You cannot edit a resolved or rejected issue",
+      });
+    }
+
+    const { title, description, category, locationId, existingMedia } =
+      req.body;
+
+    // Category and location can only be changed in reported status
+    if (
+      (category !== undefined || locationId !== undefined) &&
+      issue.status !== "reported"
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "Category and location can only be changed in reported status",
+      });
+    }
+
+    const updatedFields = {};
+
+    // Validate title
+    if (title !== undefined) {
+      if (typeof title !== "string" || !title.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Title cannot be empty",
+        });
+      }
+
+      updatedFields.title = title.trim();
+    }
+
+    // Validate description
+    if (description !== undefined) {
+      if (typeof description !== "string" || !description.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Description cannot be empty",
+        });
+      }
+
+      updatedFields.description = description.trim();
+    }
+
+    // Validate category
+    if (category !== undefined) {
+      const allowedCategories = [
+        "mess",
+        "library",
+        "hostel",
+        "department",
+        "wifi",
+        "canteen",
+        "stationary",
+      ];
+
+      if (!allowedCategories.includes(category)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid category",
+        });
+      }
+
+      updatedFields.category = category;
+    }
+
+    if (locationId !== undefined) {
+      if (!mongoose.Types.ObjectId.isValid(locationId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid location ID",
+        });
+      }
+
+      const location = await Location.findOne({
+        _id: locationId,
+        ...getVisibilityFilter(user),
+      }).select("_id");
+
+      if (!location) {
+        return res.status(403).json({
+          success: false,
+          message: "This location is not available to you",
+        });
+      }
+
+      updatedFields.location = location._id;
+    }
+
+    // handle - Retain existing media.
+    // Add new media.
+    // Remove existing media.
+    let retainedMedia = issue.media;
+    let removedMedia = [];
+    let uploadedNewMedia = [];
+    if (existingMedia !== undefined) {
+      let mediaIds;
+
+      try {
+        mediaIds = JSON.parse(existingMedia);
+      } catch {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid existingMedia format",
+        });
+      }
+
+      if (
+        !Array.isArray(mediaIds) ||
+        !mediaIds.every((id) => typeof id === "string") ||
+        new Set(mediaIds).size !== mediaIds.length
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid media IDs",
+        });
+      }
+
+      const issueMediaIds = issue.media.map((item) => item.publicId);
+
+      if (mediaIds.some((id) => !issueMediaIds.includes(id))) {
+        return res.status(400).json({
+          success: false,
+          message: "Some media does not belong to this issue",
+        });
+      }
+
+      retainedMedia = issue.media.filter((item) =>
+        mediaIds.includes(item.publicId),
+      );
+
+      removedMedia = issue.media.filter(
+        (item) => !mediaIds.includes(item.publicId),
+      );
+    }
+
+    // Upload new media files
+    const newMediaFiles = req.files || [];
+    const finalMediaCount = retainedMedia.length + newMediaFiles.length;
+
+    if (finalMediaCount > 5) {
+      return res.status(400).json({
+        success: false,
+        message: "Maximum 5 media files are allowed",
+      });
+    }
+
+    // Combine retained media with newly uploaded media
+    if (existingMedia !== undefined || newMediaFiles.length > 0) {
+      const uploadedNewMedia = await uploadMultiFilesToCloud(newMediaFiles);
+
+      updatedFields.media = [...retainedMedia, ...uploadedNewMedia];
+    }
+    if (Object.keys(updatedFields).length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "No valid fields provided for update",
+      });
+    }
+
+    let updatedIssue;
+
+    try {
+      updatedIssue = await Issue.findByIdAndUpdate(
+        issueId,
+        { $set: updatedFields },
+        { new: true, runValidators: true },
+      );
+
+      // The issue may have been deleted between the initial find and this update.
+      if (!updatedIssue) {
+        await deleteCloudinaryMedia(uploadedNewMedia);
+
+        return res.status(404).json({
+          success: false,
+          message: "Issue not found",
+        });
+      }
+    } catch (error) {
+      // MongoDB update failed, so remove files uploaded for this request.
+      await deleteCloudinaryMedia(uploadedNewMedia);
+
+      throw error;
+    }
+    // Delete removed media from Cloudinary
+    await deleteCloudinaryMedia(removedMedia);
+
+    return res.status(200).json({
+      success: true,
+      message: "Issue updated successfully",
+      issue: updatedIssue,
+    });
+  } catch (error) {
+    console.error("Error while editing issue:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+const deleteIssue = async (req, res) => {
+  try {
+    const { issueId } = req.params;
+    const issue = await Issue.findById(issueId);
+
+    if (!issue) {
+      return res.status(404).json({
+        success: false,
+        message: "Issue not found",
+      });
+    }
+
+    const userId = req.userId;
+    const user = await User.findById(userId);
+
+    if (!user || !issue.createdBy.equals(user._id)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not the owner of this issue",
+      });
+    }
+
+    // Delete the issue
+    await Issue.findByIdAndDelete(issueId);
+    // Delete associated media from Cloudinary
+    await deleteCloudinaryMedia(issue.media);
+
+    return res.status(200).json({
+      success: true,
+      message: "Issue deleted successfully",
+    });
+  } catch (error) {
+    console.error("Error while deleting issue:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
 
 export {
   google,
@@ -484,4 +732,6 @@ export {
   upVoteIssue,
   unVoteIssue,
   getVotesCount,
+  editIssue,
+  deleteIssue,
 };
