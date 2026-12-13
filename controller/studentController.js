@@ -243,6 +243,7 @@ const postComment = async (req, res) => {
         message: "Please provide all required fields",
       });
     }
+    const trimmedComment = comment.trim();
 
     // check if the issue exists and is visible to the user
     const issue = await Issue.findOne({
@@ -257,7 +258,7 @@ const postComment = async (req, res) => {
       });
     }
     const detail = {
-      content: comment,
+      content: trimmedComment,
       user: req.user.id,
       issue: issueId,
     };
@@ -311,6 +312,105 @@ const getComments = async (req, res) => {
     return res.json({
       success: false,
       message: `error while getting comments ${error}`,
+    });
+  }
+};
+
+const editComment = async (req, res) => {
+  try {
+    const { commentId } = req.params;
+    const { comment } = req.body;
+    const userId = req.userId;
+
+    if (!mongoose.Types.ObjectId.isValid(commentId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid comment ID",
+      });
+    }
+
+    if (typeof comment !== "string" || !comment.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a valid comment",
+      });
+    }
+
+    const trimmedComment = comment.trim();
+
+    if (trimmedComment.length > 500) {
+      return res.status(400).json({
+        success: false,
+        message: "Comment cannot exceed 500 characters",
+      });
+    }
+
+    const updatedComment = await Comment.findOneAndUpdate(
+      {
+        _id: commentId,
+        user: userId,
+        content: { $ne: trimmedComment },
+      },
+      { content: trimmedComment },
+      { new: true, runValidators: true },
+    );
+
+    if (!updatedComment) {
+      const existingComment = await Comment.exists({ _id: commentId });
+
+      return res.status(existingComment ? 403 : 404).json({
+        success: false,
+        message: existingComment
+          ? "You don't have permission to edit this comment or no changes were detected"
+          : "Comment not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Comment updated successfully",
+      comment: updatedComment,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: `Error while editing comment: ${error.message}`,
+    });
+  }
+};
+
+const deleteComment = async (req, res) => {
+  try {
+    const { commentId } = req.params;
+    const userId = req.userId;
+
+    if (!mongoose.Types.ObjectId.isValid(commentId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid comment ID",
+      });
+    }
+
+    const deletedComment = await Comment.findOneAndDelete({
+      _id: commentId,
+      user: userId,
+    });
+
+    if (!deletedComment) {
+      return res.status(404).json({
+        success: false,
+        message: "Comment not found or you don't have permission to delete it",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Comment deleted successfully",
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: `Error while deleting comment: ${error.message}`,
     });
   }
 };
@@ -729,6 +829,8 @@ export {
   searchIssue,
   postComment,
   getComments,
+  editComment,
+  deleteComment,
   upVoteIssue,
   unVoteIssue,
   getVotesCount,

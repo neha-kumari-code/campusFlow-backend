@@ -10,6 +10,8 @@ import {
   unVoteIssue,
   postComment,
   getComments,
+  editComment,
+  deleteComment,
   getVotesCount,
   editIssue,
   deleteIssue,
@@ -48,6 +50,12 @@ userRouter.get(
   authStudent,
   validateIssueId,
   getComments,
+);
+userRouter.put("/issue/comment/edit/:commentId", authStudent, editComment);
+userRouter.delete(
+  "/issue/comment/delete/:commentId",
+  authStudent,
+  deleteComment,
 );
 userRouter.get(
   "/issue/votes/:issueId",
