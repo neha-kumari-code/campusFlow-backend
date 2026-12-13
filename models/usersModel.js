@@ -1,36 +1,43 @@
 import mongoose, { Schema } from "mongoose";
 
-const userSchema= new mongoose.Schema({
-    name:{
-        type:String,
-        required:true,
-        minlength:3
+const userSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: true,
+      minlength: 3,
     },
-    email:{
-        type:String,
-        unique:true
+    email: {
+      type: String,
+      unique: true,
     },
-    googleId:{
-        type:String,
-        default:null
+    googleId: {
+      type: String,
+      default: null,
     },
-    profileImg:{
-        type:String,
-        default:""
+    profileImg: {
+      type: String,
+      default: "",
     },
-    role:{
-        type:String,
-        enum:["student","staff","admin"],
-        default:"student"
+    profileImgPublicId: {
+      type: String,
+      default: "",
     },
-    contact:{
-        type:String,
-        default:""
+    role: {
+      type: String,
+      enum: ["student", "staff", "admin"],
+      default: "student",
     },
-    isProfileComplete:{
-        type:Boolean,
-        default:false
-    }
-},{timestamps:true})
+    contact: {
+      type: String,
+      default: "",
+    },
+    isProfileComplete: {
+      type: Boolean,
+      default: false,
+    },
+  },
+  { timestamps: true },
+);
 
-export const User=  mongoose.models.User || mongoose.model('User',userSchema)
+export const User = mongoose.models.User || mongoose.model("User", userSchema);

@@ -8,6 +8,8 @@ import { deleteCloudinaryMedia } from "../utils/deleteCloudinaryMedia.js";
 import { Location } from "../models/locationModel.js";
 import { getVisibilityFilter } from "../utils/filteration.js";
 import { Comment } from "../models/commentsModel.js";
+import { uploadSingleFile2Cloud } from "../utils/uploadSingleFile2Cloud.js";
+import { Student } from "../models/studentModel.js";
 const google = async (req, res) => {
   try {
     const { googleIdToken } = req.body;
@@ -820,6 +822,105 @@ const deleteIssue = async (req, res) => {
   }
 };
 
+const completeProfile = async (req, res) => {
+  let uploadedPublicId;
+
+  try {
+    const userId = req.userId;
+    const user = await User.findById(userId);
+
+    if (!user || user.role !== "student") {
+      return res.status(403).json({
+        success: false,
+        message: "Student access denied",
+      });
+    }
+
+    if (user.isProfileComplete) {
+      return res.status(409).json({
+        success: false,
+        message: "Profile is already complete",
+      });
+    }
+
+    const { rollNumber, branch, hostel, year, contact } = req.body;
+
+    if (
+      !rollNumber?.trim() ||
+      !branch?.trim() ||
+      !hostel ||
+      !year ||
+      !contact?.trim()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "All fields are required",
+      });
+    }
+
+    const img = req.file;
+
+    if (img && !["image/jpeg", "image/png"].includes(img.mimetype)) {
+      return res.status(400).json({
+        success: false,
+        message: "Only JPEG and PNG images are allowed",
+      });
+    }
+
+    const userUpdates = {
+      contact: contact.trim(),
+      isProfileComplete: true,
+    };
+
+    if (img) {
+      const upload = await uploadSingleFile2Cloud(img);
+
+      uploadedPublicId = upload.publicId;
+
+      userUpdates.profileImg = upload.url;
+      userUpdates.profileImgPublicId = upload.publicId;
+    }
+
+    const student = await Student.create({
+      user: userId,
+      rollNumber: rollNumber.trim(),
+      branch: branch.trim(),
+      hostel,
+      year,
+    });
+
+    await User.findByIdAndUpdate(userId, userUpdates);
+
+    return res.status(201).json({
+      success: true,
+      message: "Profile completed successfully",
+      student,
+    });
+  } catch (error) {
+    console.error("Error while completing profile:", error);
+
+    if (uploadedPublicId) {
+      try {
+        await cloudinary.uploader.destroy(uploadedPublicId);
+      } catch (cleanupError) {
+        console.error("Cloudinary cleanup failed:", cleanupError);
+      }
+    }
+
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "Roll number or student profile already exists",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
 export {
   google,
   getAllUnresolvedIssues,
@@ -836,4 +937,5 @@ export {
   getVotesCount,
   editIssue,
   deleteIssue,
+  completeProfile,
 };

@@ -15,6 +15,7 @@ import {
   getVotesCount,
   editIssue,
   deleteIssue,
+  completeProfile,
 } from "../controller/studentController.js";
 import { upload } from "../middleware/upload.js";
 import { authStudent } from "../middleware/studentMiddleware.js";
@@ -76,4 +77,5 @@ userRouter.delete(
   validateIssueId,
   deleteIssue,
 );
+userRouter.post("/profile/complete", authStudent, completeProfile);
 export default userRouter;
