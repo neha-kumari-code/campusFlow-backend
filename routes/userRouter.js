@@ -17,6 +17,7 @@ import {
   deleteIssue,
   completeProfile,
   updateProfile,
+  viewProfile,
 } from "../controller/studentController.js";
 import { upload } from "../middleware/upload.js";
 import { authStudent } from "../middleware/studentMiddleware.js";
@@ -91,4 +92,6 @@ userRouter.put(
   upload.single("profileImg"),
   updateProfile,
 );
+
+userRouter.get("/profile", authStudent, viewProfile);
 export default userRouter;

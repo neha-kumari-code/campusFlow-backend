@@ -1051,6 +1051,50 @@ const updateProfile = async (req, res) => {
   }
 };
 
+const viewProfile = async (req, res) => {
+  try {
+    const userId = req.userId;
+    const [student, user] = await Promise.all([
+      Student.findOne({ user: userId })
+        .select("rollNumber branch year hostel")
+        .populate("hostel", "name"),
+      User.findById(userId).select(
+        "name email profileImg contact role isProfileComplete",
+      ),
+    ]);
+
+    if (!user || user.role !== "student") {
+      return res.json({
+        success: false,
+        message: "student not found",
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: "details fetched successfully",
+      profileComplete: user.isProfileComplete,
+
+      name: user.name,
+      email: user.email,
+      profileImg: user.profileImg,
+      contact: user.contact,
+
+      rollNumber: student?.rollNumber || null,
+      branch: student?.branch || null,
+      year: student?.year || null,
+      hostel: student?.hostel?.name || null,
+    });
+  } catch (error) {
+    console.error("Error while fetching profile:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
 export {
   google,
   getAllUnresolvedIssues,
@@ -1069,4 +1113,5 @@ export {
   deleteIssue,
   completeProfile,
   updateProfile,
+  viewProfile,
 };
