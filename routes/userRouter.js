@@ -16,6 +16,7 @@ import {
   editIssue,
   deleteIssue,
   completeProfile,
+  updateProfile,
 } from "../controller/studentController.js";
 import { upload } from "../middleware/upload.js";
 import { authStudent } from "../middleware/studentMiddleware.js";
@@ -77,5 +78,17 @@ userRouter.delete(
   validateIssueId,
   deleteIssue,
 );
-userRouter.post("/profile/complete", authStudent, completeProfile);
+userRouter.post(
+  "/profile/complete",
+  authStudent,
+  upload.single("profileImg"),
+  completeProfile,
+);
+
+userRouter.put(
+  "/profile/update",
+  authStudent,
+  upload.single("profileImg"),
+  updateProfile,
+);
 export default userRouter;

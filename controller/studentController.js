@@ -921,6 +921,136 @@ const completeProfile = async (req, res) => {
   }
 };
 
+const updateProfile = async (req, res) => {
+  let newProfileImgPublicId;
+  try {
+    const userId = req.userId;
+    const [stu, user] = await Promise.all([
+      Student.findOne({ user: userId }),
+      User.findById(userId),
+    ]);
+
+    if (!stu || !user || user.role !== "student") {
+      return res.status(404).json({
+        success: false,
+        message: "Student profile not found",
+      });
+    }
+    const { contact, hostelId } = req.body;
+    const profileImg = req.file;
+    let userUpdates = {};
+    let studentUpdates = {};
+    if (contact !== undefined) {
+      if (typeof contact !== "string" || !contact.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Contact cannot be empty",
+        });
+      }
+
+      userUpdates.contact = contact.trim();
+    }
+    if (hostelId !== undefined) {
+      if (!mongoose.Types.ObjectId.isValid(hostelId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid hostel ID",
+        });
+      }
+      const isHostelExist = await Hostel.findOne({
+        _id: hostelId,
+        gender: stu.gender,
+      });
+      if (!isHostelExist) {
+        return res.json({
+          success: false,
+          message: "please select a valid hostel",
+        });
+      }
+      studentUpdates.hostel = hostelId;
+    }
+
+    if (
+      Object.keys(userUpdates).length === 0 &&
+      Object.keys(studentUpdates).length === 0 &&
+      !profileImg
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "no any field are provided to update",
+      });
+    }
+
+    if (profileImg) {
+      if (!["image/jpeg", "image/png"].includes(profileImg.mimetype)) {
+        return res.status(400).json({
+          success: false,
+          message: "Only JPEG and PNG images are allowed",
+        });
+      }
+
+      const upload = await uploadSingleFile2Cloud(profileImg);
+
+      newProfileImgPublicId = upload.publicId;
+
+      userUpdates.profileImg = upload.url;
+      userUpdates.profileImgPublicId = upload.publicId;
+    }
+
+    const [updatedUser, updatedStudent] = await Promise.all([
+      Object.keys(userUpdates).length
+        ? User.findByIdAndUpdate(userId, userUpdates, {
+            new: true,
+            runValidators: true,
+          })
+        : Promise.resolve(user),
+
+      Object.keys(studentUpdates).length
+        ? Student.findByIdAndUpdate(stu._id, studentUpdates, {
+            new: true,
+            runValidators: true,
+          })
+        : Promise.resolve(stu),
+    ]);
+
+    if (
+      profileImg &&
+      user.profileImgPublicId &&
+      user.profileImgPublicId !== newProfileImgPublicId
+    ) {
+      try {
+        await cloudinary.uploader.destroy(user.profileImgPublicId);
+      } catch (cleanupError) {
+        console.error("Old profile image cleanup failed:", cleanupError);
+      }
+    }
+    return res.status(200).json({
+      success: true,
+      message: "Profile updated successfully",
+      profile: {
+        contact: updatedUser.contact,
+        profileImg: updatedUser.profileImg,
+        hostel: updatedStudent.hostel,
+      },
+    });
+  } catch (error) {
+    console.error("Error while completing profile:", error);
+
+    if (newProfileImgPublicId) {
+      try {
+        await cloudinary.uploader.destroy(newProfileImgPublicId);
+      } catch (cleanupError) {
+        console.error("Cloudinary cleanup failed:", cleanupError);
+      }
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
 export {
   google,
   getAllUnresolvedIssues,
@@ -938,4 +1068,5 @@ export {
   editIssue,
   deleteIssue,
   completeProfile,
+  updateProfile,
 };

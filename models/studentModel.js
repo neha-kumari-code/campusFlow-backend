@@ -24,6 +24,11 @@ const studentSchema = new mongoose.Schema({
     type: String,
     required: true,
   },
+  gender: {
+    type: String,
+    enum: ["male", "female"],
+    required: true,
+  },
 });
 
 studentSchema.index({ user: 1, rollNumber: 1 }, { unique: true });
