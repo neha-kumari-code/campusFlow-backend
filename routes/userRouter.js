@@ -18,6 +18,7 @@ import {
   completeProfile,
   updateProfile,
   viewProfile,
+  listMyIssues,
 } from "../controller/studentController.js";
 import { upload } from "../middleware/upload.js";
 import { authStudent } from "../middleware/studentMiddleware.js";
@@ -94,4 +95,6 @@ userRouter.put(
 );
 
 userRouter.get("/profile", authStudent, viewProfile);
+
+userRouter.get("/issue/list-my-issues", authStudent, listMyIssues);
 export default userRouter;

@@ -1095,6 +1095,40 @@ const viewProfile = async (req, res) => {
   }
 };
 
+const listMyIssues = async (req, res) => {
+  try {
+    const userId = req.userId;
+
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = 5;
+    const skip = (page - 1) * limit;
+
+    const [issues, totalIssues] = await Promise.all([
+      Issue.find({ createdBy: userId })
+        .select("-createdBy")
+        .sort({ createdAt: -1 })
+        .limit(limit)
+        .skip(skip),
+
+      Issue.countDocuments({ createdBy: userId }),
+    ]);
+    return res.json({
+      success: true,
+      issues,
+      currentPage: page,
+      totalIssues,
+      hasMore: skip + issues.length < totalIssues,
+    });
+  } catch (error) {
+    console.error("Error while fetching my issues:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
 export {
   google,
   getAllUnresolvedIssues,
@@ -1114,4 +1148,5 @@ export {
   completeProfile,
   updateProfile,
   viewProfile,
+  listMyIssues,
 };
