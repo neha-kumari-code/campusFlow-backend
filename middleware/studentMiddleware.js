@@ -1,21 +1,15 @@
-import jwt from "jsonwebtoken";
+import { authUser } from "./userMiddleware.js";
 
 export const authStudent = async (req, res, next) => {
-  try {
-    const token = req.cookies.token;
-    if (!token) {
-      return res.json({
-        success: false,
-        message: "invalid token",
-      });
+  authUser(req, res, () => {
+    if (req.userRole !== "student") {
+      if (req.userRole !== "student") {
+        return res.status(403).json({
+          success: false,
+          message: "Student access only",
+        });
+      }
     }
-    const decodedToken = jwt.verify(token, process.env.JWT_SECRET);
-    req.userId = decodedToken.id;
     next();
-  } catch (error) {
-    return res.json({
-      success: false,
-      message: `error while authing student ${error.message}`,
-    });
-  }
+  });
 };
