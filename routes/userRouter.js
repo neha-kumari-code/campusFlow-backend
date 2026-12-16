@@ -4,11 +4,9 @@ import {
   getAllUnresolvedIssues,
   getIssue,
   getLatest3UnresolvedIssues,
-  google,
   searchIssue,
   upVoteIssue,
   unVoteIssue,
-  postComment,
   getComments,
   editComment,
   deleteComment,
@@ -20,8 +18,11 @@ import {
   viewProfile,
   listMyIssues,
 } from "../controller/studentController.js";
+import { postComment } from "../controller/issueController.js";
+import { google } from "../controller/userController.js";
 import { upload } from "../middleware/upload.js";
 import { authStudent } from "../middleware/studentMiddleware.js";
+import { authUser } from "../middleware/userMiddleware.js";
 import validateIssueId from "../middleware/validateIssueId.js";
 const userRouter = express.Router();
 
@@ -43,9 +44,10 @@ userRouter.post(
   validateIssueId,
   unVoteIssue,
 );
+// fix
 userRouter.post(
   "/issue/comment/:issueId",
-  authStudent,
+  authUser,
   validateIssueId,
   postComment,
 );

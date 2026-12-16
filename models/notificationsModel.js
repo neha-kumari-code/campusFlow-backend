@@ -31,7 +31,7 @@ const notificationSchema = new mongoose.Schema(
       default: "NEW_COMMENT",
     },
     commment: {
-      type: mongoose.schema.Types.ObjectId,
+      type: mongoose.Schema.Types.ObjectId,
       ref: "Comment",
     },
   },

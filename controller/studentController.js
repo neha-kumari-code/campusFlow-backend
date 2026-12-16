@@ -1,6 +1,4 @@
 import { User } from "../models/usersModel.js";
-import { googleClient } from "../config/google.js";
-import jwt from "jsonwebtoken";
 import { Issue } from "../models/issuesModel.js";
 import { uploadMultiFilesToCloud } from "../utils/upload2Cloud.js";
 import { Vote } from "../models/votesModel.js";
@@ -10,66 +8,6 @@ import { getVisibilityFilter } from "../utils/filteration.js";
 import { Comment } from "../models/commentsModel.js";
 import { uploadSingleFile2Cloud } from "../utils/uploadSingleFile2Cloud.js";
 import { Student } from "../models/studentModel.js";
-const google = async (req, res) => {
-  try {
-    const { googleIdToken } = req.body;
-    if (!googleIdToken) {
-      return res.status(401).json({
-        success: false,
-        message: "credentials is required!",
-      });
-    }
-    const ticket = await googleClient.verifyIdToken({
-      idToken: googleIdToken,
-      audience: process.env.GOOGLE_CLIENT_ID,
-    });
-    const payload = ticket.getPayload();
-    const { sub: googleId, name, email, picture, email_verified } = payload;
-    if (!email || !email_verified) {
-      return res.status(400).json({
-        success: false,
-        message: "Google gmail is required!",
-      });
-    }
-
-    let user = await User.findOne({ googleId });
-    if (!user) {
-      // we have to create the user
-      const detail = {
-        name,
-        email,
-        googleId,
-        profileImg: picture || "",
-        role: "student",
-      };
-      user = await User.create(detail);
-    }
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
-      expiresIn: "7d",
-    });
-    res.cookie("token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      sameSite: "lax",
-    });
-    return res.status(200).json({
-      success: true,
-      message: "logged in successfully!",
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-      },
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: `error while login/register ${error.message}`,
-    });
-  }
-};
 
 const getAllUnresolvedIssues = async (req, res) => {
   try {
@@ -231,50 +169,6 @@ const searchIssue = async (req, res) => {
     return res.json({
       success: false,
       message: `error while searching issues ${error}`,
-    });
-  }
-};
-
-const postComment = async (req, res) => {
-  try {
-    const { comment } = req.body;
-    const { issueId } = req.params;
-    if (!comment || !comment.trim() || !issueId) {
-      return res.json({
-        success: false,
-        message: "Please provide all required fields",
-      });
-    }
-    const trimmedComment = comment.trim();
-
-    // check if the issue exists and is visible to the user
-    const issue = await Issue.findOne({
-      _id: issueId,
-      location: { $in: await visibleLocations(user) },
-    });
-    if (!issue) {
-      return res.json({
-        success: false,
-        message:
-          "Issue not found or you don't have permission to comment on this issue",
-      });
-    }
-    const detail = {
-      content: trimmedComment,
-      user: req.user.id,
-      issue: issueId,
-    };
-
-    await Comment.create(detail);
-
-    return res.json({
-      success: true,
-      message: "Successfully Commented!",
-    });
-  } catch (error) {
-    return res.json({
-      success: false,
-      message: `error while posting comment ${error}`,
     });
   }
 };
@@ -1130,13 +1024,11 @@ const listMyIssues = async (req, res) => {
 };
 
 export {
-  google,
   getAllUnresolvedIssues,
   getLatest3UnresolvedIssues,
   createIssue,
   getIssue,
   searchIssue,
-  postComment,
   getComments,
   editComment,
   deleteComment,

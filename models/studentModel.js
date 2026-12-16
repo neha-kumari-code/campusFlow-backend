@@ -11,8 +11,9 @@ const studentSchema = new mongoose.Schema({
     unique: true,
     required: true,
   },
-  branch: {
-    type: String,
+  department: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Department",
     required: true,
   },
   hostel: {
@@ -26,7 +27,7 @@ const studentSchema = new mongoose.Schema({
   },
   gender: {
     type: String,
-    enum: ["male", "female"],
+    enum: ["MALE", "FEMALE"],
     required: true,
   },
 });

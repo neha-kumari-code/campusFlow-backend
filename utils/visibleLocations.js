@@ -1,10 +1,22 @@
+import { Student } from "../models/studentModel.js";
+import { Location } from "../models/locationModel.js";
+
 export const visibleLocations = async (user) => {
-  try {
+  const role = user.role;
+  if (role == "staff") {
+    const locations = await Location.find().select("_id");
+    return locations.map((location) => location._id);
+  }
+  // if role is student
+  if (role == "student") {
+    const student = await Student.findOne({ user: user._id });
+    if (!student) {
+      throw new Error("student not found");
+    }
     const locations = await Location.find({
-      ...getVisibilityFilter(user),
+      getVisibilityFilter(student),
     }).select("_id");
     return locations.map((location) => location._id);
-  } catch (error) {
-    console.log(error);
   }
+  throw new Error("Invalid user role");
 };
