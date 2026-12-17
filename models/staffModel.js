@@ -6,6 +6,11 @@ const staffSchema=new mongoose.Schema({
         ref:'User',
         required:true
     },
+    employeeId:{
+        type:string,
+        unique:true,
+        required:true
+    }
     department:{
         type:String,
         default:null
@@ -13,6 +18,16 @@ const staffSchema=new mongoose.Schema({
     designation:{
         type:String,
         default:null
+    },
+    assignedLocations:[
+        {
+            type:mongoose.Types.ObjectId,
+            ref:'Location'
+        }
+    ],
+    isActive:{
+        type:Boolean,
+        default:'true'
     }
 })
 

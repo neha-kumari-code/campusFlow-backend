@@ -1,3 +1,5 @@
+import cloudinary from "../config/cloudinary.js";
+
 export const deleteCloudinaryMedia = async (mediaFiles = []) => {
   for (const media of mediaFiles) {
     try {

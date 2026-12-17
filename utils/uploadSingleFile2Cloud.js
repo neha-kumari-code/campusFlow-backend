@@ -1,3 +1,5 @@
+import cloudinary from "../config/cloudinary.js";
+
 export const uploadSingleFile2Cloud = async (file) => {
   try {
     const result = await cloudinary.uploader.upload(file.path, {
