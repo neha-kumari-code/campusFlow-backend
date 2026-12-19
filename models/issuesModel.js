@@ -51,9 +51,11 @@ const issueSchema = new mongoose.Schema(
       enum: [
         "reported",
         "being_reviewed",
-        "staff_assigned",
+        "assigned",
         "in_progress",
         "resolved",
+        "reopened",
+        "closed",
         "rejected",
       ],
       default: "reported",

@@ -9,12 +9,12 @@ const issueAssignmentSchema = new mongoose.Schema(
     },
     assignedTo: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Staff",
+      ref: "Worker",
       required: true,
     },
     assignedBy: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
+      ref: "Staff",
       required: true,
     },
     assignedAt: {
@@ -41,6 +41,6 @@ issueAssignmentSchema.index(
   },
 );
 
-export const issueAssignmentModel =
+export const issueAssignment =
   mongoose.models.IssueAssign ||
   mongoose.model("IssueAssign", issueAssignmentSchema);

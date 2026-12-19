@@ -13,11 +13,11 @@ const staffSchema=new mongoose.Schema({
     }
     department:{
         type:String,
-        default:null
+        required:true
     },
     designation:{
         type:String,
-        default:null
+        required:true
     },
     assignedLocations:[
         {

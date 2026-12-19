@@ -3,6 +3,7 @@ import { User } from "../models/usersModel";
 import { uploadSingleFile2Cloud } from "../utils/uploadSingleFile2Cloud.js";
 import mongoose from "mongoose";
 import cloudinary from "../config/cloudinary.js";
+import { Worker } from "../models/workersModel";
 
 const addStaff = async (req, res) => {
   let session;
@@ -28,7 +29,9 @@ const addStaff = async (req, res) => {
       !email.trim() ||
       !contact.trim() ||
       !employeeId.trim() ||
+      !department.trim() ||
       !designation.trim() ||
+      !assignedLocations ||
       !profileImg
     ) {
       return res.json({
@@ -68,14 +71,9 @@ const addStaff = async (req, res) => {
     const staffData = {
       employeeId: employeeId.trim(),
       designation: designation.trim(),
+      department = department.trim();
+      assignedLocations = assignedLocations;
     };
-    if (department) {
-      staffData.department = department;
-    }
-
-    if (assignedLocations) {
-      staffData.assignedLocations = assignedLocations;
-    }
 
     const upload = await uploadSingleFile2Cloud(profileImg);
     userData.profileImg = upload.url;
@@ -138,6 +136,178 @@ const addStaff = async (req, res) => {
     if (session) {
       await session.endSession();
     }
+  }
+};
+
+const addWorker = async (req, res) =>{
+  let session;
+  let profileUploadPubId;
+  let transactionCommitted = false;
+
+  try {
+
+    const {
+      name,
+      email,
+      contact,
+      workCategory
+    } = req.body;
+    const profileImg = req.file;
+
+    if (
+    typeof name !== "string" ||
+    typeof email !== "string" ||
+    typeof contact !== "string" ||
+    typeof workCategory !== "string" ||
+    !name.trim() ||
+    !email.trim() ||
+    !contact.trim() ||
+    !workCategory.trim() ||
+    !profileImg
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "All required fields must be provided!",
+      });
+    }
+
+    const allowedWorkCategories = [
+      "electrician",
+      "plumber",
+      "carpenter",
+      "cleaner",
+      "network",
+      "other",
+    ];
+
+    const normalizedCategory = workCategory.trim().toLowerCase();
+
+    if (!allowedWorkCategories.includes(normalizedCategory)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid work category.",
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    const existingEmail = await User.findOne({ email: normalizedEmail });
+    if (existingEmail) {
+      return res.status(409).json({
+        success: false,
+        message: "Email is already in use",
+      });
+    }
+
+
+    const userData = {
+      name: name.trim(),
+      email: normalizedEmail,
+      contact: contact.trim(),
+      role: "worker",
+    };
+    const workerData = {
+      workCategory: normalizedCategory
+    };
+
+
+    const upload = await uploadSingleFile2Cloud(profileImg);
+    userData.profileImg = upload.url;
+    profileUploadPubId = upload.publicId;
+    userData.profileImgPublicId = upload.publicId;
+
+    session = await mongoose.startSession();
+    session.startTransaction();
+
+    const newUser = new User(userData);
+    await newUser.save({ session });
+
+    const newWorker = new Worker({
+      user: newUser._id,
+      ...workerData
+    });
+    await newWorker.save({ session });
+
+    await session.commitTransaction();
+    transactionCommitted = true;
+
+    return res.status(201).json({
+      success: true,
+      message: "worker added successfully.",
+      worker: {
+        id: newWorker._id,
+        userId: newUser._id,
+        name: newUser.name,
+        email: newUser.email
+      },
+    });
+  } catch (error) {
+    // Abort transaction if it is still active
+    if (session?.inTransaction()) {
+      await session.abortTransaction();
+    }
+
+    console.error("Add worker error:", error);
+
+    // Handle duplicate-key errors
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "Email already exists.",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  } finally {
+    //Delete uploaded image if database operation failed
+    if (profileUploadPubId && !transactionCommitted) {
+      try {
+        await cloudinary.uploader.destroy(profileUploadPubId);
+      } catch (cleanupError) {
+        console.error("Cloudinary cleanup failed:", cleanupError);
+      }
+    }
+
+    if (session) {
+      await session.endSession();
+    }
+  }
+}
+
+const viewAllUnassignedIssues = async (req, res) => {
+  try {
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = 5;
+    const skip = (page - 1) * limit;
+
+    const [issues, totalIssues] = await Promise.all([
+      Issue.find({ status: "reported" })
+        .limit(limit)
+        .skip(skip)
+        .sort({ createdAt: -1 })
+        .populate("location", "name type")
+        .populate("createdBy"),
+
+      Issue.countDocuments({ status: "reported" }),
+    ]);
+
+    return res.json({
+      success: true,
+      issues,
+      currentPage: page,
+      totalIssues,
+      hasMore: skip + issues.length < totalIssues,
+    });
+  } catch (error) {
+    console.error("Error while fetching my issues:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
   }
 };
 
