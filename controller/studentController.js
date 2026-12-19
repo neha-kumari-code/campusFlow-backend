@@ -8,6 +8,9 @@ import { getVisibilityFilter } from "../utils/filteration.js";
 import { Comment } from "../models/commentsModel.js";
 import { uploadSingleFile2Cloud } from "../utils/uploadSingleFile2Cloud.js";
 import { Student } from "../models/studentModel.js";
+import { Notification } from "../models/notificationsModel.js";
+import { issueAssignment } from "../models/issueAssignment.js";
+import { Staff } from "../models/staffModel.js";
 
 const getAllUnresolvedIssues = async (req, res) => {
   try {
@@ -1020,6 +1023,132 @@ const listMyIssues = async (req, res) => {
       success: false,
       message: "Internal server error",
     });
+  }
+};
+
+const confirmIssueResolution = async (req, res) => {
+  let session;
+
+  try {
+    const { issueId } = req.params;
+    const userId = req.userId;
+
+    if (!mongoose.Types.ObjectId.isValid(issueId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid issue ID.",
+      });
+    }
+
+    session = await mongoose.startSession();
+    session.startTransaction();
+
+    // Check issue ownership and status
+    const issue = await Issue.findOne({
+      _id: issueId,
+      createdBy: userId,
+    }).session(session);
+
+    if (!issue) {
+      await session.abortTransaction();
+      return res.status(404).json({
+        success: false,
+        message: "Issue not found.",
+      });
+    }
+
+    if (issue.status !== "resolved") {
+      await session.abortTransaction();
+      return res.status(400).json({
+        success: false,
+        message: "Only resolved issues can be confirmed.",
+      });
+    }
+
+    // Find the latest completed assignment
+    const assigned = await issueAssignment
+      .findOne({
+        issue: issueId,
+        status: "completed",
+      })
+      .sort({ assignedAt: -1 })
+      .session(session);
+
+    if (!assigned) {
+      await session.abortTransaction();
+      return res.status(400).json({
+        success: false,
+        message: "No completed worker assignment found.",
+      });
+    }
+
+    // Find the staff member who assigned the worker
+    const staff = await Staff.findById(assigned.assignedBy).session(session);
+
+    if (!staff || !staff.isActive) {
+      await session.abortTransaction();
+      return res.status(404).json({
+        success: false,
+        message: "Responsible staff member not found or inactive.",
+      });
+    }
+
+    // Atomically close the issue
+    const updatedIssue = await Issue.findOneAndUpdate(
+      {
+        _id: issueId,
+        createdBy: userId,
+        status: "resolved",
+      },
+      {
+        status: "closed",
+      },
+      {
+        new: true,
+        runValidators: true,
+        session,
+      },
+    );
+
+    if (!updatedIssue) {
+      await session.abortTransaction();
+      return res.status(409).json({
+        success: false,
+        message: "Issue has already been updated.",
+      });
+    }
+
+    // Notify responsible staff
+    const notification = new Notification({
+      sender: userId,
+      recipient: staff.user,
+      type: "STATUS_CHANGED",
+      message: "The student has confirmed that the issue is resolved.",
+    });
+
+    await notification.save({ session });
+
+    await session.commitTransaction();
+
+    return res.status(200).json({
+      success: true,
+      message: "Issue resolution confirmed successfully.",
+    });
+  } catch (error) {
+    console.error("Confirm issue resolution error:", error);
+
+    if (session?.inTransaction()) {
+      await session.abortTransaction();
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
   }
 };
 
