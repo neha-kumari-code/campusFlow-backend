@@ -1078,7 +1078,7 @@ const confirmIssueResolution = async (req, res) => {
     // Find the staff member who assigned the worker
     const staff = await Staff.findById(assigned.assignedBy).session(session);
 
-    if (!staff || !staff.isActive) {
+    if (!staff) {
       await session.abortTransaction();
       return res.status(404).json({
         success: false,
@@ -1111,11 +1111,29 @@ const confirmIssueResolution = async (req, res) => {
       });
     }
 
+    await IssueActivity.create(
+      [
+        {
+          issue: issueId,
+          performedBy: userId,
+          action: "RESOLUTION_CONFIRMED",
+          description: "Student confirmed the issue resolution.",
+          metadata: {
+            oldStatus: "resolved",
+            newStatus: "closed",
+            confirmedBy: userId,
+            staffId: staff._id,
+          },
+        },
+      ],
+      { session },
+    );
+
     // Notify responsible staff
     const notification = new Notification({
       sender: userId,
       recipient: staff.user,
-      type: "STATUS_CHANGED",
+      type: "RESOLUTION_CONFIRMED",
       message: "The student has confirmed that the issue is resolved.",
     });
 
@@ -1210,7 +1228,7 @@ const rejectIssueResolution = async (req, res) => {
     // Find the staff member who assigned the worker
     const staff = await Staff.findById(assigned.assignedBy).session(session);
 
-    if (!staff || !staff.isActive) {
+    if (!staff) {
       await session.abortTransaction();
       return res.status(404).json({
         success: false,
@@ -1244,11 +1262,30 @@ const rejectIssueResolution = async (req, res) => {
       });
     }
 
+    await IssueActivity.create(
+      [
+        {
+          issue: issueId,
+          performedBy: userId,
+          action: "RESOLUTION_REJECTED",
+          description: "Student rejected the issue resolution.",
+          metadata: {
+            oldStatus: "resolved",
+            newStatus: "reopened",
+            rejectedBy: userId,
+            reason: reason.trim(),
+            staffId: staff._id,
+          },
+        },
+      ],
+      { session },
+    );
+
     // Notify responsible staff
     const notification = new Notification({
       sender: userId,
       recipient: staff.user,
-      type: "STATUS_CHANGED",
+      type: "RESOLUTION_REJECTED",
       message: `The student rejected the resolution. Reason: ${reason.trim()}`,
     });
 

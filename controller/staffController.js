@@ -4,8 +4,9 @@ import { Worker } from "../models/workerModel.js";
 import { issueAssignment } from "../models/issueAssignment.js";
 import { Staff } from "../models/staffModel.js";
 import { Notification } from "../models/notificationsModel.js";
+import { IssueActivity } from "../models/issueActivityModel.js";
 
-const issueAssignment = async (req, res) => {
+const assignWorkerToIssue = async (req, res) => {
   let session;
   try {
     const { issueId } = req.params;
@@ -29,13 +30,17 @@ const issueAssignment = async (req, res) => {
       });
     }
 
+    session = await mongoose.startSession();
+    session.startTransaction();
+
     // Find staff
     const staff = await Staff.findOne({
       user: req.userId,
       isActive: true,
-    });
+    }).session(session);
 
     if (!staff) {
+      await session.abortTransaction();
       return res.status(403).json({
         success: false,
         message: "Staff not found or inactive.",
@@ -46,18 +51,21 @@ const issueAssignment = async (req, res) => {
     const issue = await Issue.findOne({
       _id: issueId,
       location: { $in: staff.assignedLocations },
-    });
+    }).session(session);
 
     if (!issue) {
+      await session.abortTransaction();
       return res.status(404).json({
         success: false,
         message: "Issue not found.",
       });
     }
-    if (["resolved", "closed", "rejected"].includes(issue.status)) {
+    if (issue.status !== "being_reviewed") {
+      await session.abortTransaction();
+
       return res.status(400).json({
         success: false,
-        message: "Cannot assign a worker to this issue.",
+        message: "Only issues under review can be assigned to a worker.",
       });
     }
 
@@ -66,9 +74,10 @@ const issueAssignment = async (req, res) => {
       _id: workerId,
       isActive: true,
       isAvailable: true,
-    });
+    }).session(session);
 
     if (!worker) {
+      await session.abortTransaction();
       return res.status(404).json({
         success: false,
         message: "Worker not found or unavailable.",
@@ -76,35 +85,64 @@ const issueAssignment = async (req, res) => {
     }
 
     // Check existing active assignment
-    const existingAssignment = await issueAssignment.findOne({
-      issue: issueId,
-      status: "active",
-    });
+    const existingAssignment = await issueAssignment
+      .findOne({
+        issue: issueId,
+        status: "active",
+      })
+      .session(session);
 
     if (existingAssignment) {
+      await session.abortTransaction();
       return res.status(409).json({
         success: false,
         message: "This issue already has an active worker.",
       });
     }
 
-    session = await mongoose.startSession();
-    session.startTransaction();
-
     const assigned = new issueAssignment({
       issue: issueId,
-      assignedTo: workerId,
+      assignedTo: worker._id,
       assignedBy: staff._id,
       status: "active",
     });
 
     await assigned.save({ session });
 
-    await Issue.findByIdAndUpdate(
-      issueId,
-      { status: "assigned" },
-      { session, runValidators: true },
+    await IssueActivity.create(
+      [
+        {
+          issue: issueId,
+          performedBy: req.userId,
+          action: "WORKER_ASSIGNED",
+          description: "A worker was assigned to this issue.",
+          metadata: {
+            workerId: worker._id,
+            assignedBy: staff._id,
+          },
+        },
+      ],
+      { session },
     );
+
+    const updatedIssue = await Issue.findOneAndUpdate(
+      {
+        _id: issueId,
+        location: { $in: staff.assignedLocations },
+        status: "being_reviewed",
+      },
+      { status: "assigned" },
+      { new: true, session, runValidators: true },
+    );
+
+    if (!updatedIssue) {
+      await session.abortTransaction();
+
+      return res.status(409).json({
+        success: false,
+        message: "Issue status changed. Please refresh and try again.",
+      });
+    }
 
     await session.commitTransaction();
 
@@ -163,13 +201,17 @@ const issueReassignment = async (req, res) => {
       });
     }
 
+    session = await mongoose.startSession();
+    session.startTransaction();
+
     // Find staff
     const staff = await Staff.findOne({
       user: req.userId,
       isActive: true,
-    });
+    }).session(session);
 
     if (!staff) {
+      await session.abortTransaction();
       return res.status(403).json({
         success: false,
         message: "Staff not found or inactive.",
@@ -180,18 +222,23 @@ const issueReassignment = async (req, res) => {
     const issue = await Issue.findOne({
       _id: issueId,
       location: { $in: staff.assignedLocations },
-    });
+    }).session(session);
 
     if (!issue) {
+      await session.abortTransaction();
       return res.status(404).json({
         success: false,
         message: "Issue not found.",
       });
     }
-    if (["resolved", "closed", "rejected"].includes(issue.status)) {
+    const reassignableStatuses = ["assigned", "in_progress"];
+
+    if (!reassignableStatuses.includes(issue.status)) {
+      await session.abortTransaction();
+
       return res.status(400).json({
         success: false,
-        message: "Cannot assign a worker to this issue.",
+        message: "Worker cannot be reassigned in the current issue status.",
       });
     }
 
@@ -200,47 +247,53 @@ const issueReassignment = async (req, res) => {
       _id: workerId,
       isActive: true,
       isAvailable: true,
-    });
+    }).session(session);
 
     if (!worker) {
+      await session.abortTransaction();
       return res.status(404).json({
         success: false,
         message: "Worker not found or unavailable.",
       });
     }
 
-    session = await mongoose.startSession();
-    session.startTransaction();
-
-    const previousAssignment = await issueAssignment.findOneAndUpdate(
-      {
+    const activeAssignment = await issueAssignment
+      .findOne({
         issue: issueId,
         status: "active",
-      },
-      {
-        status: "reassigned",
-      },
-      {
-        session,
-        new: true,
-      },
-    );
+      })
+      .session(session);
 
-    if (!previousAssignment) {
+    if (!activeAssignment) {
       await session.abortTransaction();
-
       return res.status(400).json({
         success: false,
         message: "No active assignment found for this issue.",
       });
     }
 
-    if (previousAssignment.assignedTo.equals(worker._id)) {
+    if (activeAssignment.assignedTo.equals(worker._id)) {
       await session.abortTransaction();
-
       return res.status(400).json({
         success: false,
         message: "This worker is already assigned to this issue.",
+      });
+    }
+
+    const previousAssignment = await issueAssignment.findOneAndUpdate(
+      {
+        _id: activeAssignment._id,
+        status: "active",
+      },
+      { status: "reassigned" },
+      { session, new: true },
+    );
+    if (!previousAssignment) {
+      await session.abortTransaction();
+
+      return res.status(409).json({
+        success: false,
+        message: "Assignment changed. Please refresh and try again.",
       });
     }
 
@@ -251,7 +304,24 @@ const issueReassignment = async (req, res) => {
       status: "active",
     });
 
-    await assigned.save({ session });
+    await reAssigned.save({ session });
+
+    await IssueActivity.create(
+      [
+        {
+          issue: issueId,
+          performedBy: req.userId,
+          action: "WORKER_REASSIGNED",
+          description: "Worker reassigned to this issue.",
+          metadata: {
+            previousWorkerId: previousAssignment.assignedTo,
+            newWorkerId: worker._id,
+            assignedBy: staff._id,
+          },
+        },
+      ],
+      { session },
+    );
 
     await session.commitTransaction();
 
@@ -333,13 +403,16 @@ const updateIssueStatus = async (req, res) => {
       });
     }
 
-    // Find issue
+    session = await mongoose.startSession();
+    session.startTransaction();
+
     const issue = await Issue.findOne({
       _id: issueId,
       location: { $in: staff.assignedLocations },
-    });
+    }).session(session);
 
     if (!issue) {
+      await session.abortTransaction();
       return res.status(404).json({
         success: false,
         message: "Issue not found.",
@@ -363,9 +436,6 @@ const updateIssueStatus = async (req, res) => {
       });
     }
 
-    session = await mongoose.startSession();
-    session.startTransaction();
-
     if (status === "in_progress") {
       const assignment = await issueAssignment
         .findOne({
@@ -375,6 +445,7 @@ const updateIssueStatus = async (req, res) => {
         .session(session);
 
       if (!assignment) {
+        await session.abortTransaction();
         return res.status(400).json({
           success: false,
           message: "Assign a worker before starting the work.",
@@ -403,11 +474,47 @@ const updateIssueStatus = async (req, res) => {
       }
     }
 
-    await Issue.findByIdAndUpdate(
-      issueId,
-      { status },
-      { new: true, session, runValidators: true },
+    await IssueActivity.create(
+      [
+        {
+          issue: issueId,
+          performedBy: userId,
+          action: status === "resolved" ? "WORK_COMPLETED" : "STATUS_CHANGED",
+          description:
+            status === "resolved"
+              ? "Staff verified the completed work and marked the issue as resolved."
+              : `Issue status changed from ${issue.status} to ${status}.`,
+          metadata: {
+            oldStatus: issue.status,
+            newStatus: status,
+          },
+        },
+      ],
+      { session },
     );
+
+    const updatedIssue = await Issue.findOneAndUpdate(
+      {
+        _id: issueId,
+        location: { $in: staff.assignedLocations },
+        status: issue.status,
+      },
+      { status },
+      {
+        new: true,
+        session,
+        runValidators: true,
+      },
+    );
+
+    if (!updatedIssue) {
+      await session.abortTransaction();
+
+      return res.status(409).json({
+        success: false,
+        message: "Issue status was modified by another request.",
+      });
+    }
 
     const notify = new Notification({
       sender: userId,

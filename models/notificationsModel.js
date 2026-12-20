@@ -26,6 +26,8 @@ const notificationSchema = new mongoose.Schema(
         "ISSUE_ASSIGNED",
         "STATUS_CHANGED",
         "ISSUE_RESOLVED",
+        "RESOLUTION_REJECTED",
+        "RESOLUTION_CONFIRMED",
         "NEW_VOTE",
       ],
       default: "NEW_COMMENT",
