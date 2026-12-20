@@ -14,7 +14,7 @@ const google = async (req, res) => {
     }
     const ticket = await googleClient.verifyIdToken({
       idToken: googleIdToken,
-      audience: process.env.GOOGLE_CLIENT_ID,
+      audience: process.env.VITE_GOOGLE_CLIENT_ID,
     });
     const payload = ticket.getPayload();
     const { sub: googleId, name, email, picture, email_verified } = payload;

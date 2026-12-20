@@ -28,7 +28,7 @@ import { authUser } from "../middleware/userMiddleware.js";
 import validateIssueId from "../middleware/validateIssueId.js";
 const userRouter = express.Router();
 
-userRouter.post("/login", google);
+userRouter.post("/auth", google);
 userRouter.post("/unresolved", authStudent, getAllUnresolvedIssues);
 userRouter.post("/unresolved/latest", authStudent, getLatest3UnresolvedIssues);
 userRouter.post("/create", authStudent, upload.array("media", 5), createIssue);
