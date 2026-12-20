@@ -3,8 +3,6 @@ import { Worker } from "../models/workersModel";
 
 const viewAssignedIssues = async (req, res) => {
   try {
-    const userId = req.userId;
-
     const worker = await Worker.findOne({
       user: req.userId,
       isActive: true,
@@ -22,7 +20,10 @@ const viewAssignedIssues = async (req, res) => {
         assignedTo: worker._id,
         status: "active",
       })
-      .populate("issue")
+      .populate(
+        "issue",
+        "title description location category status media createdAt",
+      )
       .sort({ assignedAt: -1 });
 
     return res.status(200).json({
@@ -30,7 +31,7 @@ const viewAssignedIssues = async (req, res) => {
       issues,
     });
   } catch (error) {
-    return res.json({
+    return res.status(500).json({
       success: false,
       message: `error while getting assigned issue ${error} `,
     });

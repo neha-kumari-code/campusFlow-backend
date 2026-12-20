@@ -1,7 +1,8 @@
 import { googleClient } from "../config/google.js";
+import { IssueActivity } from "../models/issueActivityModel.js";
 import { User } from "../models/usersModel.js";
 import jwt from "jsonwebtoken";
-
+import { issueAssignment } from "../models/issueAssignment.js";
 const google = async (req, res) => {
   try {
     const { googleIdToken } = req.body;
@@ -63,6 +64,95 @@ const google = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: `error while login/register ${error.message}`,
+    });
+  }
+};
+
+const getIssueActivity = async (req, res) => {
+  try {
+    const { issueId } = req.params;
+    const user = await User.findById(req.userId);
+
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
+
+    const issue = await Issue.findById(issueId);
+
+    if (!issue) {
+      return res.status(404).json({
+        success: false,
+        message: "Issue not found.",
+      });
+    }
+
+    if (user.role === "student") {
+      if (!issue.createdBy.equals(user._id)) {
+        return res.status(403).json({
+          success: false,
+          message: "Unauthorized access.",
+        });
+      }
+    } else if (user.role === "staff") {
+      const staff = await Staff.findOne({
+        user: user._id,
+        isActive: true,
+      });
+
+      if (
+        !staff ||
+        !staff.assignedLocations.some((id) => id.equals(issue.location))
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: "Unauthorized access.",
+        });
+      }
+    } else if (user.role === "worker") {
+      const worker = await Worker.findOne({ user: req.userId, isActive: true });
+      if (!worker) {
+        return res.status(403).json({
+          success: false,
+          message: "worker does not found or inactive",
+        });
+      }
+      const assigned = await issueAssignment.findOne({
+        issue: issueId,
+        assignedTo: worker._id,
+      });
+      if (!assigned) {
+        return res.status(403).json({
+          success: false,
+          message: "You are not authorized to view this issue activity.",
+        });
+      }
+    } else if (user.role !== "admin") {
+      return res.status(403).json({
+        success: false,
+        message: "Unauthorized access.",
+      });
+    }
+
+    const activities = await IssueActivity.find({
+      issue: issueId,
+    })
+      .populate("performedBy", "name profileImg role")
+      .sort({ createdAt: 1 });
+
+    return res.status(200).json({
+      success: true,
+      count: activities.length,
+      activities,
+    });
+  } catch (error) {
+    console.error("Get issue activity error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
     });
   }
 };
