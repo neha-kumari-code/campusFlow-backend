@@ -66,6 +66,12 @@ const issueSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
+    reopenReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: null,
+    },
   },
   { timestamps: true },
 );

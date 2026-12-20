@@ -27,7 +27,7 @@ const staffSchema = new mongoose.Schema({
   ],
   isActive: {
     type: Boolean,
-    default: "true",
+    default: true,
   },
 });
 

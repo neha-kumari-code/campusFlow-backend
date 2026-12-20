@@ -17,6 +17,8 @@ import {
   updateProfile,
   viewProfile,
   listMyIssues,
+  confirmIssueResolution,
+  rejectIssueResolution,
 } from "../controller/studentController.js";
 import { postComment } from "../controller/issueController.js";
 import { google } from "../controller/userController.js";
@@ -99,4 +101,18 @@ userRouter.put(
 userRouter.get("/profile", authStudent, viewProfile);
 
 userRouter.get("/issue/list-my-issues", authStudent, listMyIssues);
+
+userRouter.post(
+  "/issue/resolution-confirm/:issueId",
+  authStudent,
+  validateIssueId,
+  confirmIssueResolution,
+);
+
+userRouter.post(
+  "/issue/resolution-reject/:issueId",
+  authStudent,
+  validateIssueId,
+  rejectIssueResolution,
+);
 export default userRouter;
