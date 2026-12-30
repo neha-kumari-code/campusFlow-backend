@@ -21,7 +21,7 @@ import {
   rejectIssueResolution,
 } from "../controller/studentController.js";
 import { postComment } from "../controller/issueController.js";
-import { google } from "../controller/userController.js";
+import { google, getMe, logout } from "../controller/userController.js";
 import { upload } from "../middleware/upload.js";
 import { authStudent } from "../middleware/studentMiddleware.js";
 import { authUser } from "../middleware/userMiddleware.js";
@@ -29,6 +29,8 @@ import validateIssueId from "../middleware/validateIssueId.js";
 const userRouter = express.Router();
 
 userRouter.post("/auth", google);
+userRouter.get("/logout", authUser, logout);
+userRouter.get("/get-me", authUser, getMe);
 userRouter.post("/unresolved", authStudent, getAllUnresolvedIssues);
 userRouter.post("/unresolved/latest", authStudent, getLatest3UnresolvedIssues);
 userRouter.post("/create", authStudent, upload.array("media", 5), createIssue);

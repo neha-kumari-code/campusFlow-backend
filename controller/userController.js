@@ -3,6 +3,8 @@ import { IssueActivity } from "../models/issueActivityModel.js";
 import { User } from "../models/usersModel.js";
 import jwt from "jsonwebtoken";
 import { issueAssignment } from "../models/issueAssignment.js";
+import { blacklistModel } from "../models/blackListToken.js";
+import { Student } from "../models/studentModel.js";
 const google = async (req, res) => {
   try {
     const { googleIdToken } = req.body;
@@ -50,6 +52,7 @@ const google = async (req, res) => {
       maxAge: 7 * 24 * 60 * 60 * 1000,
       sameSite: "lax",
     });
+
     return res.status(200).json({
       success: true,
       message: "logged in successfully!",
@@ -64,6 +67,34 @@ const google = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: `error while login/register ${error.message}`,
+    });
+  }
+};
+
+const logout = async (req, res) => {
+  try {
+    const token = req.cookies.token;
+    if (!token) {
+      return res.status(400).json({
+        success: false,
+        message: "Token is required",
+      });
+    }
+    await blacklistModel.create({ token });
+
+    res.clearCookie("token", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+    });
+    return res.status(200).json({
+      succes: true,
+      message: "logged out successfully!",
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error?.message || "Internal server error",
     });
   }
 };
@@ -157,4 +188,46 @@ const getIssueActivity = async (req, res) => {
   }
 };
 
-export { google };
+const getMe = async (req, res) => {
+  try {
+    const user = await User.findById(req.userId);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    let profile = null;
+
+    if (req.userRole === "student") {
+      profile = await Student.findOne({ user: user._id });
+    } else if (req.userRole === "staff") {
+      profile = await Staff.findOne({ user: user._id });
+    } else if (req.userRole === "worker") {
+      profile = await Worker.findOne({ user: user._id });
+    }
+
+    return res.status(200).json({
+      success: true,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+      profile,
+      isProfileComplete: Boolean(profile),
+    });
+  } catch (error) {
+    console.error("Get Me Error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal Server Error",
+    });
+  }
+};
+
+export { google, getMe, logout };
