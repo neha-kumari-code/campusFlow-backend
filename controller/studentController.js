@@ -740,14 +740,15 @@ const completeProfile = async (req, res) => {
       });
     }
 
-    const { rollNumber, branch, hostel, year, contact } = req.body;
+    const { rollNumber, branch, hostel, year, contact, gender } = req.body;
 
     if (
       !rollNumber?.trim() ||
       !branch?.trim() ||
       !hostel ||
       !year ||
-      !contact?.trim()
+      !contact?.trim() ||
+      !gender
     ) {
       return res.status(400).json({
         success: false,
@@ -763,7 +764,6 @@ const completeProfile = async (req, res) => {
         message: "Only JPEG and PNG images are allowed",
       });
     }
-
     const userUpdates = {
       contact: contact.trim(),
       isProfileComplete: true,
@@ -771,7 +771,7 @@ const completeProfile = async (req, res) => {
 
     if (img) {
       const upload = await uploadSingleFile2Cloud(img);
-
+      console.log("ipload", upload);
       uploadedPublicId = upload.publicId;
 
       userUpdates.profileImg = upload.url;
@@ -781,9 +781,10 @@ const completeProfile = async (req, res) => {
     const student = await Student.create({
       user: userId,
       rollNumber: rollNumber.trim(),
-      branch: branch.trim(),
+      department: branch.trim(),
       hostel,
       year,
+      gender: gender.toUpperCase(),
     });
 
     await User.findByIdAndUpdate(userId, userUpdates);

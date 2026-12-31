@@ -86,12 +86,6 @@ userRouter.delete(
   validateIssueId,
   deleteIssue,
 );
-userRouter.post(
-  "/profile/complete",
-  authStudent,
-  upload.single("profileImg"),
-  completeProfile,
-);
 
 userRouter.put(
   "/profile/update",

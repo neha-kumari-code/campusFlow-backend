@@ -1,5 +1,5 @@
 import { v2 as cloudinary } from "cloudinary";
-
+console.log(process.env.CLOUDINARY_NAME);
 export const connectCloudinary = async () => {
   cloudinary.config({
     cloud_name: process.env.CLOUDINARY_NAME,

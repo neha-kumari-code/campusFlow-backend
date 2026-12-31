@@ -1,9 +1,11 @@
-import { Staff } from "../models/staffModel";
-import { User } from "../models/usersModel";
+import { Staff } from "../models/staffModel.js";
+import { User } from "../models/usersModel.js";
 import { uploadSingleFile2Cloud } from "../utils/uploadSingleFile2Cloud.js";
 import mongoose from "mongoose";
 import cloudinary from "../config/cloudinary.js";
-import { Worker } from "../models/workersModel";
+import { Worker } from "../models/workersModel.js";
+import { Hostel } from "../models/hostelModel.js";
+import { Department } from "../models/departmentModel.js";
 
 const addStaff = async (req, res) => {
   let session;
@@ -71,8 +73,8 @@ const addStaff = async (req, res) => {
     const staffData = {
       employeeId: employeeId.trim(),
       designation: designation.trim(),
-      department = department.trim();
-      assignedLocations = assignedLocations;
+      department: department.trim(),
+      assignedLocations: assignedLocations,
     };
 
     const upload = await uploadSingleFile2Cloud(profileImg);
@@ -139,31 +141,25 @@ const addStaff = async (req, res) => {
   }
 };
 
-const addWorker = async (req, res) =>{
+const addWorker = async (req, res) => {
   let session;
   let profileUploadPubId;
   let transactionCommitted = false;
 
   try {
-
-    const {
-      name,
-      email,
-      contact,
-      workCategory
-    } = req.body;
+    const { name, email, contact, workCategory } = req.body;
     const profileImg = req.file;
 
     if (
-    typeof name !== "string" ||
-    typeof email !== "string" ||
-    typeof contact !== "string" ||
-    typeof workCategory !== "string" ||
-    !name.trim() ||
-    !email.trim() ||
-    !contact.trim() ||
-    !workCategory.trim() ||
-    !profileImg
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      typeof contact !== "string" ||
+      typeof workCategory !== "string" ||
+      !name.trim() ||
+      !email.trim() ||
+      !contact.trim() ||
+      !workCategory.trim() ||
+      !profileImg
     ) {
       return res.status(400).json({
         success: false,
@@ -199,7 +195,6 @@ const addWorker = async (req, res) =>{
       });
     }
 
-
     const userData = {
       name: name.trim(),
       email: normalizedEmail,
@@ -207,9 +202,8 @@ const addWorker = async (req, res) =>{
       role: "worker",
     };
     const workerData = {
-      workCategory: normalizedCategory
+      workCategory: normalizedCategory,
     };
-
 
     const upload = await uploadSingleFile2Cloud(profileImg);
     userData.profileImg = upload.url;
@@ -224,7 +218,7 @@ const addWorker = async (req, res) =>{
 
     const newWorker = new Worker({
       user: newUser._id,
-      ...workerData
+      ...workerData,
     });
     await newWorker.save({ session });
 
@@ -238,7 +232,7 @@ const addWorker = async (req, res) =>{
         id: newWorker._id,
         userId: newUser._id,
         name: newUser.name,
-        email: newUser.email
+        email: newUser.email,
       },
     });
   } catch (error) {
@@ -275,7 +269,7 @@ const addWorker = async (req, res) =>{
       await session.endSession();
     }
   }
-}
+};
 
 const viewAllUnassignedIssues = async (req, res) => {
   try {
@@ -311,4 +305,62 @@ const viewAllUnassignedIssues = async (req, res) => {
   }
 };
 
-export { addStaff };
+const addHostel = async (req, res) => {
+  try {
+    const { name, gender } = req.body;
+    if (!name || !gender) {
+      return res.status(400).json({
+        success: true,
+        message: "Hostel name and the gender is not provided",
+      });
+    }
+
+    await Hostel.create({
+      name: name.trim(),
+      gender: gender.trim().toUpperCase(),
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Hostel created",
+    });
+  } catch (error) {
+    return res.json({
+      success: false,
+      message: error?.message || "Internal server error",
+    });
+  }
+};
+
+const addDepartment = async (req, res) => {
+  try {
+    const { name } = req.body;
+    if (!name) {
+      return res.status(400).json({
+        success: true,
+        message: "Department name is not provided",
+      });
+    }
+
+    await Department.create({
+      name: name.trim(),
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Department created",
+    });
+  } catch (error) {
+    return res.json({
+      success: false,
+      message: error?.message || "Internal server error",
+    });
+  }
+};
+export {
+  addStaff,
+  addWorker,
+  viewAllUnassignedIssues,
+  addDepartment,
+  addHostel,
+};
