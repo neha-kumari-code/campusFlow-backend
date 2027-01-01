@@ -6,6 +6,7 @@ import cloudinary from "../config/cloudinary.js";
 import { Worker } from "../models/workersModel.js";
 import { Hostel } from "../models/hostelModel.js";
 import { Department } from "../models/departmentModel.js";
+import { Location } from "../models/locationModel.js";
 
 const addStaff = async (req, res) => {
   let session;
@@ -357,10 +358,33 @@ const addDepartment = async (req, res) => {
     });
   }
 };
+
+const addLocations = async (req, res) => {
+  try {
+    const { name, type, visibility, target } = req.body;
+
+    await Location.create({
+      name: name.trim(),
+      type: type.trim().toUpperCase(),
+      visibility: visibility.trim().toUpperCase(),
+      target,
+    });
+    return res.json({
+      success: true,
+      message: "location created!",
+    });
+  } catch (error) {
+    return res.json({
+      success: false,
+      error,
+    });
+  }
+};
 export {
   addStaff,
   addWorker,
   viewAllUnassignedIssues,
   addDepartment,
   addHostel,
+  addLocations,
 };

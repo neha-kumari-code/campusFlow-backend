@@ -8,6 +8,7 @@ import dotenv from "dotenv";
 import adminRouter from "./routes/adminRouter.js";
 import commonRouter from "./routes/commonRouter.js";
 import studentRouter from "./routes/studentRouter.js";
+import issueRouter from "./routes/issueRouter.js";
 const app = express();
 
 dotenv.config();
@@ -29,7 +30,7 @@ app.use("/v1/api/user", userRouter);
 app.use("/v1/api/admin", adminRouter);
 app.use("/v1/api/student", studentRouter);
 app.use("/v1/api", commonRouter);
-
+app.use("/v1/api/issue", issueRouter);
 app.listen(port, () => {
   console.log(`server running on port ${port}`);
 });
