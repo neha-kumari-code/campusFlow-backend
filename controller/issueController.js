@@ -12,6 +12,7 @@ import { Student } from "../models/studentModel.js";
 import { issueAssignment } from "../models/issueAssignment.js";
 import { Staff } from "../models/staffModel.js";
 import { visibleLocations } from "../utils/visibleLocations.js";
+import { filterIssueByStatus } from "../utils/issueFilteration.js";
 
 const searchIssue = async (req, res) => {
   try {
@@ -66,10 +67,13 @@ const createIssue = async (req, res) => {
       });
     }
     const media = req.files;
-    const uploadedFile = await uploadMultiFilesToCloud(media);
-    const files = uploadedFile.map((f) => {
-      url: f.secure_url;
-    });
+    const uploadedFiles = await uploadMultiFilesToCloud(req.files || []);
+
+    const files = uploadedFiles.map((file) => ({
+      type: file.type,
+      url: file.url,
+      publicId: file.publicId,
+    }));
     const location = await Location.findById(locationId);
     await Issue.create({
       title,
@@ -110,7 +114,7 @@ const getIssue = async (req, res) => {
     const issue = await Issue.findOne({
       _id: issueId,
       location: { $in: await visibleLocations(user) },
-    }).select("-createdBy");
+    }).populate("location");
     if (!issue) {
       return res.status(404).json({
         success: false,
@@ -120,6 +124,7 @@ const getIssue = async (req, res) => {
     return res.json({
       success: true,
       issue,
+      isCreatedByYou: issue.createdBy.toString() === req.userId.toString(),
     });
   } catch (error) {
     return res.status(500).json({
@@ -803,18 +808,22 @@ const listMyIssues = async (req, res) => {
     const [issues, totalIssues] = await Promise.all([
       Issue.find({ createdBy: userId })
         .select("-createdBy")
+        .populate("location")
         .sort({ createdAt: -1 })
         .limit(limit)
         .skip(skip),
 
       Issue.countDocuments({ createdBy: userId }),
     ]);
+
+    const cnts = filterIssueByStatus(issues);
     return res.json({
       success: true,
       issues,
       currentPage: page,
       totalIssues,
       hasMore: skip + issues.length < totalIssues,
+      cnts,
     });
   } catch (error) {
     console.error("Error while fetching my issues:", error);
